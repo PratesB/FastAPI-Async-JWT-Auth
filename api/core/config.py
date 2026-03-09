@@ -2,4 +2,12 @@
 
 from decouple import config
 
+# SQLAlchemy
 DATABASE_URL = config("DATABASE_URL")
+
+
+# JWT Token
+SECRET_KEY = config("SECRET_KEY")
+ALGORITHM = config("ALGORITHM")
+ACCESS_TOKEN_EXPIRE_MINUTES = int(config("ACCESS_TOKEN_EXPIRE_MINUTES"))
+REFRESH_TOKEN_EXPIRE_DAYS = int(config("REFRESH_TOKEN_EXPIRE_DAYS"))

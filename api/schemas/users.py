@@ -15,9 +15,9 @@ class UserSchema(BaseModel):
 
 class UserOutSchema(BaseModel):
     id: str
-    name = str
-    email = str
-    admin = bool
+    name: str
+    email: str
+    admin: bool
 
     model_config = ConfigDict(from_attributes=True)
 

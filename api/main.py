@@ -1,4 +1,6 @@
 from fastapi import FastAPI
+from api.routers import users
+
 
 app = FastAPI(
     title="FastAPI authentication system",
@@ -6,4 +8,4 @@ app = FastAPI(
     version="0.0.1"
 )
 
-
+app.include_router(users.router)

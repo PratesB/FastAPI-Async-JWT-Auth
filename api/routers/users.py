@@ -63,7 +63,7 @@ async def login(
 
     response.set_cookie(
         key="refresh_token",
-        value="refresh_token",
+        value=refresh_token,
         secure=IS_PRODUCTION,
         httponly=True,
         samesite="lax",

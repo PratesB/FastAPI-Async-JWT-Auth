@@ -45,3 +45,12 @@ async def is_token_blacklisted(jti:str, redis_client: Redis) -> bool:
     is_blacklisted = await redis_client.exists(key)
     return bool(is_blacklisted)
 
+
+
+async def revoke_access_tokens(user_id: int, redis_client: Redis):
+    old_access_jtis = await redis_client.smembers(f"user_access_jtis:{user_id}")
+    for jti in old_access_jtis:
+        if isinstance(jti, bytes):
+            jti = jti.decode("utf-8")
+        await redis_client.setex(f"blacklist:{jti}", ACCESS_TOKEN_EXPIRE_MINUTES * 60, "revoked")
+    await redis_client.delete(f"user_access_jtis:{user_id}")

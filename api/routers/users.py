@@ -9,7 +9,7 @@ from api.core.hashing import pwd_hasher
 from sqlalchemy import select
 from api.db.redis import Redis, get_redis_client
 from api.core.auth import authenticate_user, get_current_user
-from api.core.jwt import create_access_token, create_refresh_token, is_token_blacklisted
+from api.core.jwt import create_access_token, create_refresh_token, revoke_access_tokens
 from jose import jwt, JWTError
 from api.core.config import SECRET_KEY, ALGORITHM, IS_PRODUCTION, REFRESH_TOKEN_EXPIRE_DAYS, ACCESS_TOKEN_EXPIRE_MINUTES
 import time
@@ -107,16 +107,8 @@ async def refresh_token(
 
 
     await redis_client.delete(f"refresh_token:{old_refresh_jti}")
-
-
-    old_access_jtis = await redis_client.smembers(f"user_access_jtis:{user_id}")
-    for jti in old_access_jtis:
-        if isinstance(jti, bytes):
-            jti = jti.decode("utf-8")
-        await redis_client.setex(f"blacklist:{jti}", ACCESS_TOKEN_EXPIRE_MINUTES * 60, "revoked")
-        
-    await redis_client.delete(f"user_access_jtis:{user_id}")
-
+    await revoke_access_tokens(user_id, redis_client)
+    
     
     new_access_token = create_access_token(user_id)
     new_refresh_token = await create_refresh_token(user_id, redis_client)
@@ -159,6 +151,14 @@ async def update_user(
     if not refresh_token:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Refresh token not found in cookie")
     
+    
+    try:
+        payload = jwt.decode(refresh_token, SECRET_KEY, algorithms=[ALGORITHM])
+        old_refresh_jti = payload["jti"]
+    except JWTError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired refresh token")
+    
+    
     update_dict = update_data.model_dump(exclude_unset=True)
 
   
@@ -167,13 +167,10 @@ async def update_user(
 
 
     if "email" in update_dict and update_dict["email"] != current_user.email:
-        existing_email_query = select(User).where(User.email == update_dict["email"])
-        result = await session.execute(existing_email_query)
+        result = await session.execute(select(User).where(User.email == update_dict["email"]))
         existing_user = result.scalars().first()
-
         if existing_user and existing_user.id != current_user.id:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This email is already in use.")
-
 
 
     for key, value in update_dict.items():
@@ -191,17 +188,7 @@ async def update_user(
 
     user_id = current_user.id
 
-   
-    old_access_jtis = await redis_client.smembers(f"user_access_jtis:{user_id}")
-    for jti in old_access_jtis:
-        if isinstance(jti, bytes):
-            jti = jti.decode("utf-8")
-        await redis_client.setex(f"blacklist:{jti}", ACCESS_TOKEN_EXPIRE_MINUTES * 60, "revoked")
-    await redis_client.delete(f"user_access_jtis:{user_id}")
-
-   
-    payload = jwt.decode(refresh_token, SECRET_KEY, algorithms=[ALGORITHM])
-    old_refresh_jti = payload["jti"]
+    await revoke_access_tokens(user_id, redis_client)
     await redis_client.delete(f"refresh_token:{old_refresh_jti}")
 
    

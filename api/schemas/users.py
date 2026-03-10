@@ -27,3 +27,13 @@ class LoginSchema(BaseModel):
     password: str
 
     model_config = ConfigDict(from_attributes=True)
+
+
+
+class UpdateUserSchema(BaseModel):
+    name: Optional[str] = None
+    email: Optional[EmailStr] = None
+    password: Optional[str] = None
+    admin: Optional[bool] = None
+
+    model_config = ConfigDict(from_attributes=True)

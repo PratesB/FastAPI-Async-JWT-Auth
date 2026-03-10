@@ -12,7 +12,7 @@ class User(Base):
     id = Column("id", String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     name = Column("name", String(50), nullable=False, index=True)
     email = Column("email", String(50), nullable=False, index=True, unique=True)
-    password = Column("password", String(50), nullable=False)
+    password = Column("password", String(255), nullable=False)
     admin = Column("admin", Boolean, default=False)
 
     def __init__(self, name, email, password, admin):

@@ -7,6 +7,12 @@ until pg_isready -h db -p 5432 -U $POSTGRES_USER; do
 done
 echo "PostgreSQL is ready!"
 
+echo "Checking Alembic migrations..."
+if [ -z "$(ls -A alembic/versions/)" ]; then
+  echo "No migrations found. Generating initial migration..."
+  alembic revision --autogenerate -m "create initial tables"
+fi
+
 echo "Applying Alembic migrations..."
 alembic upgrade head
 

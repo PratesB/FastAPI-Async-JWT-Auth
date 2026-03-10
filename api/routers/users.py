@@ -1,6 +1,6 @@
 # Handles all user-related endpoints (register, login, update, delete, refresh tokens).
 
-from fastapi import APIRouter, Depends, HTTPException, status, Response
+from fastapi import APIRouter, Depends, HTTPException, status, Response, Cookie
 from sqlalchemy.ext.asyncio import AsyncSession
 from api.schemas.users import UserSchema, UserOutSchema, LoginSchema
 from api.models.users import User
@@ -10,8 +10,8 @@ from sqlalchemy import select
 from api.db.redis import Redis, get_redis_client
 from api.core.auth import authenticate_user
 from api.core.jwt import create_access_token, create_refresh_token, is_token_blacklisted
-from jose import jwt
-from api.core.config import SECRET_KEY, ALGORITHM, IS_PRODUCTION, REFRESH_TOKEN_EXPIRE_DAYS
+from jose import jwt, JWTError
+from api.core.config import SECRET_KEY, ALGORITHM, IS_PRODUCTION, REFRESH_TOKEN_EXPIRE_DAYS, ACCESS_TOKEN_EXPIRE_MINUTES
 import time
 
 
@@ -75,3 +75,71 @@ async def login(
         "access_token": access_token,
         "user": UserOutSchema.model_validate(user)
     }
+
+
+@router.post("/refresh")
+async def refresh_token(
+    response: Response,
+    refresh_token: str | None = Cookie(default=None, alias="refresh_token"),
+    redis_client: Redis = Depends(get_redis_client)
+):
+    
+    if not refresh_token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token not provided")
+
+
+    try:
+        payload = jwt.decode(refresh_token, SECRET_KEY, algorithms=[ALGORITHM])
+    except JWTError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired refresh token")
+    
+    token_type = payload.get("type")
+    user_id = payload.get("sub")
+    old_refresh_jti = payload.get("jti")
+
+    if token_type != "refresh" or not user_id or not old_refresh_jti:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token payload")
+
+
+    stored_refresh_token = await redis_client.get(f"refresh_token:{old_refresh_jti}")
+    if not stored_refresh_token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token revoked or expired")
+
+
+    await redis_client.delete(f"refresh_token:{old_refresh_jti}")
+
+
+    old_access_jtis = await redis_client.smembers(f"user_access_jtis:{user_id}")
+    for jti in old_access_jtis:
+        if isinstance(jti, bytes):
+            jti = jti.decode("utf-8")
+        await redis_client.setex(f"blacklist:{jti}", ACCESS_TOKEN_EXPIRE_MINUTES * 60, "revoked")
+        
+    await redis_client.delete(f"user_access_jtis:{user_id}")
+
+    
+    new_access_token = create_access_token(user_id)
+    new_refresh_token = await create_refresh_token(user_id, redis_client)
+
+    
+    response.set_cookie(
+        key="refresh_token",
+        value=new_refresh_token,
+        httponly=True,
+        secure=IS_PRODUCTION,
+        samesite="lax",
+        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60
+    )
+
+   
+    new_payload = jwt.decode(new_access_token, SECRET_KEY, algorithms=[ALGORITHM])
+    new_access_jti = new_payload["jti"]
+
+    await redis_client.sadd(f"user_access_jtis:{user_id}", new_access_jti)
+    await redis_client.expire(f"user_access_jtis:{user_id}", ACCESS_TOKEN_EXPIRE_MINUTES * 60)
+
+    return {
+        "token_type": "Bearer",
+        "access_token": new_access_token        
+    }
+    

@@ -35,7 +35,7 @@ async def create_refresh_token(user_id: int, redis_client: Redis):
     refresh_jwt_token = jwt.encode(payload, SECRET_KEY, ALGORITHM)
 
     token_expires_in_seconds = REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60
-    await redis_client.setex(f"refresh_token: {jti}", token_expires_in_seconds, user_id)
+    await redis_client.setex(f"refresh_token:{jti}", token_expires_in_seconds, user_id)
     return refresh_jwt_token
 
 

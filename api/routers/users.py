@@ -242,6 +242,37 @@ async def logout(
             
 
 
+@router.delete("/", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_user(
+    response: Response,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+    refresh_token: str | None = Cookie(default=None),
+    redis_client: Redis = Depends(get_redis_client)
+):
 
+
+    await session.delete(current_user)
+    await session.commit()
+
+
+    await revoke_access_tokens(current_user.id, redis_client)
+
+
+    if refresh_token:
+        try:
+            payload = jwt.decode(refresh_token, SECRET_KEY, algorithms=[ALGORITHM])
+            refresh_jti = payload.get("jti")
+
+            if refresh_jti:
+                await redis_client.delete(f"refresh_token:{refresh_jti}")
+
+        except JWTError:
+            pass
+
+
+    response.delete_cookie("refresh_token")
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     

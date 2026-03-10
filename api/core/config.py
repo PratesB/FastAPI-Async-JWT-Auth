@@ -17,3 +17,7 @@ REFRESH_TOKEN_EXPIRE_DAYS = int(config("REFRESH_TOKEN_EXPIRE_DAYS"))
 REDIS_HOST = config("REDIS_HOST")
 REDIS_PORT = config("REDIS_PORT")
 REDIS_DB = config("REDIS_DB")
+
+# HTTP-ONLY --> Controls whether cookies are secure (HTTPS) or not.
+ENVIRONMENT = config("ENVIRONMENT", default="development")
+IS_PRODUCTION = ENVIRONMENT == "production"

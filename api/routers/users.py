@@ -1,14 +1,18 @@
 # Handles all user-related endpoints (register, login, update, delete, refresh tokens).
 
-
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from api.schemas.users import UserSchema, UserOutSchema, LoginSchema
 from api.models.users import User
 from api.db.session import get_session
 from api.core.hashing import pwd_hasher
 from sqlalchemy import select
-
+from api.db.redis import Redis, get_redis_client
+from api.core.auth import authenticate_user
+from api.core.jwt import create_access_token, create_refresh_token, is_token_blacklisted
+from jose import jwt
+from api.core.config import SECRET_KEY, ALGORITHM, IS_PRODUCTION, REFRESH_TOKEN_EXPIRE_DAYS
+import time
 
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -32,3 +36,42 @@ async def register(
     session.add(new_user)
     await session.commit()
     return new_user
+
+
+
+@router.post("/login", status_code=status.HTTP_200_OK, response_model=dict)
+async def login(
+    login_schema:LoginSchema,
+    response: Response,
+    session: AsyncSession = Depends(get_session),
+    redis_client: Redis = Depends(get_redis_client)
+):
+    
+    user = await authenticate_user(login_schema.email, login_schema.password, session)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User not registred or invalid credentials.")
+    
+    access_token = create_access_token(user.id)
+    refresh_token = await create_refresh_token(user.id, redis_client)
+
+    access_payload = jwt.decode(access_token, SECRET_KEY, algorithms=[ALGORITHM])
+    access_jti = access_payload["jti"]
+    token_expires_in = int(access_payload["exp"] - time.time())
+
+    await redis_client.sadd(f"user_access_jtis:{user.id}", access_jti)
+    await redis_client.expire(f"user_access_jtis:{user.id}", token_expires_in)
+
+    response.set_cookie(
+        key="refresh_token",
+        value="refresh_token",
+        secure=IS_PRODUCTION,
+        httponly=True,
+        samesite="lax",
+        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60
+    )
+
+    return{
+        "token_type": "Bearer",
+        "access_token": access_token,
+        "user": UserOutSchema.model_validate(user)
+    }

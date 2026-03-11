@@ -320,3 +320,49 @@ async def test_update_admin(client):
   
     new_refresh = get_refresh_token_from_response(response)
     assert new_refresh is not None
+
+
+# 5. Logout (POST /users/logout)
+@pytest.mark.asyncio
+async def test_logout_success(client):
+    user_data = {
+        "name": "Logout User",
+        "email": "logout@email.com",
+        "password": "logout123"
+    }
+    await client.post("/users/", json=user_data)
+
+    login_resp = await client.post("/users/login", json={
+        "email": user_data["email"],
+        "password": user_data["password"]
+    })
+    assert login_resp.status_code == 200
+
+    data_login = login_resp.json()
+    access_token = data_login.get("access_token")
+    assert access_token is not None
+
+    headers = {
+        "Authorization": f"Bearer {access_token}"
+    }
+
+    assert get_refresh_token_from_response(login_resp) is not None
+
+    response = await client.post("/users/logout", headers=headers)
+    assert response.status_code == 204, f"Logout failed: {response.text}"
+
+    assert response.cookies.get("refresh_token") is None
+
+
+@pytest.mark.asyncio
+async def test_logout_no_access_token(client):
+    response = await client.post("/users/logout")
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Missing Authorization header" 
+
+
+@pytest.mark.asyncio
+async def test_logout_invalid_access_token(client):
+    headers = {"Authorization": "Bearer invalid.token"}
+    response = await client.post("/users/logout", headers=headers)
+    assert response.status_code == 401

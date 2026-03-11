@@ -366,3 +366,51 @@ async def test_logout_invalid_access_token(client):
     headers = {"Authorization": "Bearer invalid.token"}
     response = await client.post("/users/logout", headers=headers)
     assert response.status_code == 401
+
+
+
+
+# 6. Delete user (DELETE /users/)
+@pytest.mark.asyncio
+async def test_delete_user_success(client):
+    user_data = {
+        "name": "To Delete",
+        "email": "deleteuser@email.com",
+        "password": "deletepass"
+    }
+    await client.post("/users/", json=user_data)
+
+    
+    login_resp = await client.post("/users/login", json={
+        "email": user_data["email"],
+        "password": user_data["password"]
+    })
+    assert login_resp.status_code == 200
+
+
+    data_login = login_resp.json()
+    access_token = data_login.get("access_token")
+    assert access_token is not None, "Access token not found in login response"
+
+    headers = {
+        "Authorization": f"Bearer {access_token}"
+    }
+
+    
+    response = await client.delete("/users/", headers=headers)
+    assert response.status_code == 204, f"Expected 204 No Content, but got: {response.text}"
+
+
+@pytest.mark.asyncio
+async def test_delete_user_unauthenticated(client):
+    response = await client.delete("/users/")
+    assert response.status_code == 401, f"Expected 401 Unauthorized, but got {response.status_code}"
+
+
+@pytest.mark.asyncio
+async def test_delete_user_invalid_token(client):
+    headers = {"Authorization": "Bearer invalid_token"}
+    response = await client.delete("/users/", headers=headers)
+    assert response.status_code == 401, f"Expected 401 Unauthorized, but got {response.status_code}"
+
+

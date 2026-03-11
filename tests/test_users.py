@@ -44,7 +44,7 @@ async def test_register_email_already_exists(client):
     # First user
     payload = {
         "name": "duplicate",
-        "email": "duplicate@example.com",
+        "email": "duplicate@email.com",
         "password": "pass123",
         "admin": False
     }
@@ -63,7 +63,7 @@ async def test_register_email_already_exists(client):
 async def test_login_success(client):
     user_data = {
         "name": "Test Login",
-        "email": "test.login@example.com",
+        "email": "test.login@email.com",
         "password": "1234",
         "admin": True
     }
@@ -87,3 +87,14 @@ async def test_login_success(client):
 
     refresh_token = get_refresh_token_from_response(response)
     assert refresh_token is not None
+
+
+@pytest.mark.asyncio
+async def test_login_invalid_credentials(client):
+    payload = {
+        "email": "userinexistent@email.com",
+        "password": "wrong"
+    }
+    response = await client.post("/users/login", json=payload)
+    assert response.status_code == 400
+    assert "User not registred or invalid credentials" in response.json()["detail"]

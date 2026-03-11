@@ -3,7 +3,7 @@
 from decouple import config
 
 # SQLAlchemy
-DATABASE_URL = config("DATABASE_URL")
+DATABASE_URL = config("DATABASE_URL", default="sqlite+aiosqlite:///:memory:")
 
 
 # JWT Token

@@ -20,3 +20,21 @@ async def test_create_user(client):
     assert data["name"] == "test"
     assert data["email"] == "test@email.com"
     assert data["admin"] == False
+
+
+
+@pytest.mark.asyncio
+async def test_register_email_already_exists(client):
+    # First user
+    payload = {
+        "name": "duplicate",
+        "email": "duplicate@example.com",
+        "password": "pass123",
+        "admin": False
+    }
+    await client.post("/users/", json=payload)
+
+    # Try to create the same user again
+    response = await client.post("/users/", json=payload)
+    assert response.status_code == 400
+    assert response.json()["detail"] == "This email is already used."

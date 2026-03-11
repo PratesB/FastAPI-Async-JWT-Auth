@@ -134,3 +134,9 @@ async def test_refresh_token_success(client):
     new_refresh = get_refresh_token_from_response(refresh_resp)
     assert new_refresh is not None
     assert new_refresh != old_refresh 
+
+
+@pytest.mark.asyncio
+async def test_refresh_no_cookie(client):
+    response = await client.post("/users/refresh")
+    assert response.status_code in (401, 422, 400)

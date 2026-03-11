@@ -98,3 +98,39 @@ async def test_login_invalid_credentials(client):
     response = await client.post("/users/login", json=payload)
     assert response.status_code == 400
     assert "User not registred or invalid credentials" in response.json()["detail"]
+
+
+
+# 3. Refresh token (POST /users/refresh)
+@pytest.mark.asyncio
+async def test_refresh_token_success(client):
+    user_data = {
+        "name": "Refresh User",
+        "email": "refresh@email.com",
+        "password": "refresh1234"
+    }
+    await client.post("/users/", json=user_data)
+
+    login_resp = await client.post("/users/login", json={
+        "email": user_data["email"],
+        "password": user_data["password"]
+    })
+    assert login_resp.status_code == 200
+
+    access_token = get_access_token_from_response(login_resp)
+    assert access_token is not None
+
+    old_refresh = get_refresh_token_from_response(login_resp)
+    assert old_refresh is not None
+
+  
+    refresh_resp = await client.post("/users/refresh")
+    assert refresh_resp.status_code == 200
+
+    data = refresh_resp.json()
+    assert "access_token" in data
+    assert data["token_type"] == "Bearer"
+
+    new_refresh = get_refresh_token_from_response(refresh_resp)
+    assert new_refresh is not None
+    assert new_refresh != old_refresh 

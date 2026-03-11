@@ -140,3 +140,40 @@ async def test_refresh_token_success(client):
 async def test_refresh_no_cookie(client):
     response = await client.post("/users/refresh")
     assert response.status_code in (401, 422, 400)
+
+
+
+pytest.mark.asyncio
+async def test_refresh_old_token_invalid_after_rotation(client):
+    user_data = {
+        "name": "Old Token Test", 
+        "email": "oldtoken@email.com", 
+        "password": "oldtoken123"
+    }
+    await client.post("/users/", json=user_data)
+
+    login_resp = await client.post("/users/login", json={
+        "email": user_data["email"],
+        "password": user_data["password"]
+    })
+    assert login_resp.status_code == 200
+
+
+    old_refresh = get_refresh_token_from_response(login_resp)
+    assert old_refresh is not None
+
+
+    refresh_resp = await client.post("/users/refresh")
+    assert refresh_resp.status_code == 200
+    
+
+    bad_client = httpx.AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test"
+    )
+    bad_client.cookies.set("refresh_token", old_refresh)
+
+
+    bad_resp = await bad_client.post("/users/refresh")
+    assert bad_resp.status_code == 401
+    assert "Refresh token revoked or expired" in bad_resp.json()["detail"]

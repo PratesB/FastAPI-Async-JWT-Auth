@@ -177,3 +177,146 @@ async def test_refresh_old_token_invalid_after_rotation(client):
     bad_resp = await bad_client.post("/users/refresh")
     assert bad_resp.status_code == 401
     assert "Refresh token revoked or expired" in bad_resp.json()["detail"]
+
+
+
+# 4. Update user (PUT /users/)
+pytest.mark.asyncio
+async def test_update_user_success(client):
+    user_data = {
+        "name": "Update User",
+        "email": "update@email.com",
+        "password": "oldpass1234",
+        "admin": False
+    }
+    await client.post("/users/", json=user_data)
+
+    login_resp = await client.post("/users/login", json={
+        "email": user_data["email"],
+        "password": user_data["password"]
+    })
+    assert login_resp.status_code == 200
+
+
+    data_login = login_resp.json()
+    access_token = data_login.get("access_token")
+    assert access_token is not None, "Access token not found in login response"
+
+
+    headers = {
+        "Authorization": f"Bearer {access_token}"
+    }
+
+    update_payload = {
+        "name": "Updated User Name",
+        "password": "Newpass1234"
+    }
+
+    response = await client.put("/users/", json=update_payload, headers=headers)
+    assert response.status_code == 200, f"Update failed: {response.text}"
+
+    data = response.json()
+    assert data["name"] == "Updated User Name"
+
+    new_refresh = get_refresh_token_from_response(response)
+    assert new_refresh is not None
+
+@pytest.mark.asyncio
+async def test_update_email_already_used(client):
+
+    await client.post("/users/", json={
+        "name": "User One",
+        "email": "user1@email.com",
+        "password": "user1",
+        "admin": False
+    })
+
+
+    user_two_data = {
+        "name": "User Two",
+        "email": "user2@email.com",
+        "password": "user2",
+        "admin": False
+    }
+    await client.post("/users/", json=user_two_data)
+
+    login_resp = await client.post("/users/login", json={
+        "email": user_two_data["email"],
+        "password": user_two_data["password"]
+    })
+    access_token = login_resp.json()["access_token"]
+    headers = {"Authorization": f"Bearer {access_token}"}
+
+    response = await client.put(
+        "/users/",
+        json={"email": "user1@email.com"},
+        headers=headers
+    )
+    assert response.status_code == 400
+    assert "This email is already in use" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_update_email_same_as_current(client):
+    user_data = {
+        "name": "Self Update",
+        "email": "self@email.com",
+        "password": "123456789"
+    }
+    await client.post("/users/", json=user_data)
+
+    login_resp = await client.post("/users/login", json={
+        "email": user_data["email"],
+        "password": user_data["password"]
+    })
+    access_token = login_resp.json()["access_token"]
+    headers = {"Authorization": f"Bearer {access_token}"}
+
+    response = await client.put(
+        "/users/",
+        json={"email": user_data["email"]}, 
+        headers=headers
+    )
+    assert response.status_code == 200
+
+
+async def test_update_admin(client):
+    user_data = {
+        "name": "Admin",
+        "email": "admin@email.com",
+        "password": "admin1234",
+        "admin": False
+    }
+    await client.post("/users/", json=user_data)
+
+    login_resp = await client.post("/users/login", json={
+        "email": user_data["email"],
+        "password": user_data["password"]
+    })
+    assert login_resp.status_code == 200
+
+ 
+    data_login = login_resp.json()
+    access_token = data_login.get("access_token")
+    assert access_token is not None, "Access token not found in login response"
+
+
+    headers = {
+        "Authorization": f"Bearer {access_token}"
+    }
+
+  
+    update_payload = {"admin": True}
+
+    response = await client.put("/users/", json=update_payload, headers=headers)
+    if response.status_code != 200:
+        print(f"Update fail with status {response.status_code}: {response.text}")
+        assert False, "Update not returned 200"
+
+    assert response.status_code == 200, f"Update failed: {response.text}"
+
+    data = response.json()
+    assert data["admin"] is True, f"Admin not updated: {data.get('admin')}"
+  
+    new_refresh = get_refresh_token_from_response(response)
+    assert new_refresh is not None

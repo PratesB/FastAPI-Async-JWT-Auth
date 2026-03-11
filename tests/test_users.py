@@ -4,6 +4,22 @@ from httpx import ASGITransport
 from api.main import app
 
 
+
+
+# Functions to extract refresh_token from response cookie
+def get_access_token_from_response(response):
+    data = response.json()
+    return data.get("access_token")
+
+
+def get_refresh_token_from_response(response):
+    return response.cookies.get("refresh_token")
+
+
+
+
+
+# 1. Create User (POST /users/)
 @pytest.mark.asyncio
 async def test_create_user(client):
     response = await client.post(
@@ -38,3 +54,36 @@ async def test_register_email_already_exists(client):
     response = await client.post("/users/", json=payload)
     assert response.status_code == 400
     assert response.json()["detail"] == "This email is already used."
+
+
+
+
+# 2. Login (POST /users/login)
+@pytest.mark.asyncio
+async def test_login_success(client):
+    user_data = {
+        "name": "Test Login",
+        "email": "test.login@example.com",
+        "password": "1234",
+        "admin": True
+    }
+    await client.post("/users/", json=user_data)
+
+    login_payload = {
+        "email": user_data["email"],
+        "password": user_data["password"]
+    }
+
+    response = await client.post("/users/login", json=login_payload)
+    assert response.status_code == 200
+
+    data = response.json()
+    assert "access_token" in data
+    assert data["token_type"] == "Bearer"
+    assert "user" in data
+    assert data["user"]["email"] == user_data["email"]
+    assert data["user"]["admin"] is True
+
+
+    refresh_token = get_refresh_token_from_response(response)
+    assert refresh_token is not None
